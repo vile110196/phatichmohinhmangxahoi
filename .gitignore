@@ -1,0 +1,16 @@
+.venv/
+.venv-gpu/
+.local/
+.ipynb_checkpoints/
+__pycache__/
+data/
+outputs/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.env
+.env.*
+!.env.example
+kaggle.json
+*.pem
+*.key
