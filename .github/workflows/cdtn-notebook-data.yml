@@ -1,0 +1,49 @@
+name: CDTN original notebook data pipeline
+on:
+  push:
+    branches: [cdtn-tamb-dgnn]
+    paths: ['.github/workflows/cdtn-notebook-data.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  notebooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install kagglehub pyarrow duckdb pandas numpy scipy matplotlib pillow psutil nbclient nbformat ipykernel tqdm
+      - run: python -u tools/prepare_source_data.py
+      - name: Execute original notebooks in dependency order
+        run: |
+          python -u - <<'PY'
+          from pathlib import Path
+          import nbformat
+          from nbclient import NotebookClient
+          out=Path("outputs/executed_notebooks")
+          out.mkdir(parents=True,exist_ok=True)
+          for prefix in ("02_","03_","04_","05_","06_","07_","08_","09_","10_"):
+              path,=Path(".").glob(prefix+"*.ipynb")
+              print("RUN",path,flush=True)
+              nb=nbformat.read(path,as_version=4)
+              try:
+                  NotebookClient(nb,timeout=7200,kernel_name="python3").execute()
+              finally:
+                  nbformat.write(nb,out/path.name)
+              print("PASS",path,flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-notebook-evidence
+          path: |
+            outputs/executed_notebooks/
+            outputs/**/*.json
+            outputs/taobao_eda_outputs/
