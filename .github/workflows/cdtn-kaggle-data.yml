@@ -1,0 +1,46 @@
+name: CDTN Kaggle data validation
+on:
+  push:
+    branches: [cdtn-tamb-dgnn]
+    paths: ['.github/workflows/cdtn-kaggle-data.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+      KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+      KAGGLEHUB_CACHE: ${{ github.workspace }}/data/kaggle-cache
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check credentials and resources
+        run: |
+          test -n "$KAGGLE_USERNAME" && test -n "$KAGGLE_KEY"
+          df -h .
+          free -h
+          mkdir -p outputs
+      - run: python -m pip install kagglehub pyarrow duckdb pandas
+      - name: Synthetic regression
+        run: python -m unittest discover -s tests -p test_cdtn_data.py -v
+      - name: Download and validate pinned Kaggle inputs
+        run: |
+          set -o pipefail
+          python -u tools/prepare_source_data.py 2>&1 | tee outputs/kaggle-input-validation.log
+          df -h .
+      - name: Temporal EDA on real train data
+        run: python -u tools/cdtn_temporal_eda.py
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cdtn-data-evidence
+          path: |
+            outputs/kaggle-input-validation.log
+            outputs/cdtn_temporal_eda/*.csv
+          if-no-files-found: warn
